@@ -1,0 +1,27 @@
+{
+  "name": "buildabot-module-template",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Starter repository for building and testing a BuildABot marketplace module",
+  "packageManager": "pnpm@11.3.0",
+  "engines": {
+    "node": ">=22 <25"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "dev": "node --env-file-if-exists=.env --import tsx/esm devhost/main.ts",
+    "devhost:check": "tsx devhost/main.ts --check"
+  },
+  "dependencies": {
+    "@buildabot/sdk": "file:../BuildABot/packages/sdk",
+    "discord.js": "^14.16.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.23.13",
+    "typescript": "^5.9.3"
+  }
+}
