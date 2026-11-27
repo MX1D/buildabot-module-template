@@ -1,47 +1,39 @@
 # Submission checklist
 
-So do all the items, and then submit for review in the marketplace.
+Complete every item before uploading `dist/<id>.zip` on the BuildABot Creator Dashboard.
 
-Any entry that breaks a hard rule is a no go. The reviewer will re-apply
-your own checks first.
+## How review and approval work
+
+1. **At upload (website):** The upload endpoint validates your ZIP with `checkUpload` (archive shape, file allowlist, size limits, `manifest.json` schema, port-only key refusal, and `bundle.js` script syntax) and gives immediate feedback.
+2. **At approval (bot):** The platform re-runs `checkUpload` with an **isolate load probe** (16 MB heap, 1 s CPU, empty environment) to verify that `bundle.js` calls `defineBundle()` and registers every handler declared in `manifest.json`. The approved ZIP's SHA-256 is pinned and checked again at tenant sync and install.
+3. **What the reviewer sees:** From the stored manifest, the reviewer sees your requested Discord permissions in plain words, HTTP hostnames, secret names, declared tables and columns (including free-text columns), module imports and exports, events, commands, schedules, timers, a diff against the previous approved version's manifest, and the single-file `bundle.js` source.
+4. **What the bot owner sees and update consent:** Bot owners see the same permission summary on the module page and before install. **An update that adds any permission (Discord permission, HTTP host, secret, import, event, table, or column) is never auto-approved**: it requires staff review, and once approved it is not rolled out to existing installs until each bot owner explicitly accepts the new permissions (their bot stays on its currently pinned version until they accept).
 
 ## Hard rules (automatic rejection if violated)
 
-- [ ] **No `tables/` directory** Anywhere in the bundle. There is no versioned migration contract for 3rd party schemas. Tables in bundles are rejected at install time (`docs/module-contract.md`).
-- [ ] **No secrets**: no bot tokens, no api keys, no db creds, no `env.json` (no `modules.json` either, including commented out or "example" ones that are plausible)
-- [ ] **`module.ts` exists** at the bundle root and default-exports
-      `defineModule({...})` with your module's `id`.
-- [ ] **`id` matches the bundle directory name** (there's a stamped on attribution; and `module` field for each handler has to be the same as the id).
-- [ ] **Every interaction id is claimed** in some feature's `commands` —
-      `pnpm test` runs `assertFeatureCoverage` over your real handler ids.
-- [ ] **Feature keys** are `"<moduleId>.<name>"`, exactly one dot, unique.
-- [ ] **Slash/context handlers**: `data.name === id`.
-- [ ] **No duplicate ids** within a registry.
-- [ ] **No host-internal imports** — only your own files, your declared
-      dependencies, and `@buildabot/sdk`.
-- [ ] **Bundle limits**: max: compress and uncompressed <=50MB <br/>entry count <=2000 <br/>no symlinks <br/>no encrypted entries <br/>no abs path
+- [ ] **SDK 2 zip shape only:** Flat ZIP with `manifest.json` and `bundle.js` at the root (optionally `schema.json`, `README.md`, and at most one icon). No folders, no `node_modules`, no extra `.js` files, no duplicate entries.
+- [ ] **Within upload size limits:** ZIP <= 5 MB, `bundle.js` <= 2 MB, `manifest.json` <= 256 KB, optional `schema.json` / `README.md` <= 256 KB, optional icon <= 512 KB.
+- [ ] **Valid `manifest.json`:** `sdk: 2`, valid `id` (not reserved like `platform`), semver `version`, no unknown keys.
+- [ ] **No port-only permissions or keys:** No `permissions.ai`, `permissions.render`, `achievements`, or `placeholders`.
+- [ ] **Full feature coverage:** Every command name and component handler id is listed under `features[].commands`, and every event listener under `features[].events`.
+- [ ] **Declared handlers match `bundle.js`:** `bundle.js` calls `defineBundle()` once and implements every command, event, export, schedule, timer, and component guard declared in `manifest.json`.
+- [ ] **Self-contained bundle:** No Node built-in imports, no `discord.js` / `typeorm` / `ioredis`, no dynamic `require()` or `import()`.
+- [ ] **No hardcoded secrets:** No bot tokens, API keys, database credentials, or `.env` files anywhere in the bundle.
 
 ## Quality bar (reviewer judgement)
 
-- [ ] `pnpm typecheck` and `pnpm test` pass on a clean checkout.
-- [ ] Compact (host caps global commands); use subcommands and components instead of commands galore.
-- [ ] Handlers reply or defer within Discord's 3-second interaction window.
-- [ ] The fact that outbound API calls have a rate limit. They don't blow up; they give a message to the user. gracefully fail.
-- [ ] No persistence tricks (json with pinned message, smuggling channel topic...etc). Add "requesting config" (`docs/module-contract.md` -> "Request config") in submission notes if you want per-guild configs. No, don't worry about persistence.
-- [ ] Error paths do not leak stack traces or internal ids to users.
-- [ ] So if you deploy `events/`, you have contract `{ type: "event", id, execute }` that is exported for every event file. descriptor lists events.
+- [ ] `pnpm typecheck`, `pnpm test`, and `pnpm bundle` pass cleanly.
+- [ ] Minimal permissions: only request the `permissions.discord`, `permissions.http`, and `permissions.secrets` entries your handlers actually use.
+- [ ] Compact command surface: prefer subcommands and buttons/selects over registering many top-level commands.
+- [ ] Interaction responsiveness: call `ctx.reply`, `ctx.update`, or `ctx.defer` within Discord's 3-second interaction window.
+- [ ] Safe persistence: store state that matters in declared `tables` (`ctx.db`) or `ctx.kv`, not only in module-level memory.
+- [ ] Resilient error handling: handle `ctx.http.fetch` failures and rate limits gracefully without leaking internal details to users.
+- [ ] Accurate changelog: document any new permissions, tables, or columns clearly in your version's changelog notes.
 
-## Packaging
-
-- [ ] Zip the **bundle files only**: `module.ts`, `commands/`, `buttons/`, `modals/`, `selects/`, `events/`, `utils/` as you have them. No `devhost/`, `tests/`, `docs/`, `node_modules/`, lockfiles, `.env*`, CI config.
-- [ ] the zip root has to BE module root (open zip- module root is there. there is no "one level further in" - you have `module.ts` straight on the nose)
-- [ ] `package.json` inform for reviewers (name, descr, pinned `@buildabot/sdk` (precise pin, no ranges)).
-- [ ] If you want guild-specific configuration, you can add requested configuration parameters (key, label, type, default) in notes of your submission.
-
-## Before you press submit, one last time
+## Before you upload, run one last check
 
 ```sh
-pnpm install && pnpm typecheck && pnpm test && pnpm devhost:check
+pnpm install && pnpm typecheck && pnpm test && pnpm bundle
 ```
 
-and a manual `pnpm dev` smoke test in a throwaway guild.
+Then upload `dist/<id>.zip` through the Creator Dashboard.

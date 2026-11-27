@@ -1,32 +1,28 @@
 # Contributing to the module template
 
-This is the template repo for the BuildABot marketplace modules.
-It's a public example. Try to keep it clean, self-explaining, and no platform internal (no paths, no references to host source, no credentials, no names of customers).
+This is the public starter template for SDK 2 BuildABot marketplace bundles. Keep it clean, self-explaining, and free of platform internals (no host source paths, no credentials, no customer names).
 
 ## Bugs and improvements to the template itself
 
-Open issue/pr. Make small focused PR's. If your PR is changing the template
-and also has a change to one of the example modules it will be requested to be
-split.
+Open an issue or pull request. Keep PRs small and focused. If a PR changes both the template scaffolding and the example module, split them.
 
 ## Code style
 
-- TypeScript, `strict`. The typecheck must pass with zero errors.
-- 4-space indent, double quotes, trailing commas — match the existing files.
-- Handler files use `satisfies <Contract>Module` (not explicit type
-  annotations) so the export stays inferable for tests.
-- Every new handler id goes into the descriptor's `features[].commands` **in
-  the same change**, and into `tests/module.test.ts`'s `interactionIds`.
+- TypeScript with `strict: true`. `pnpm typecheck` must pass with zero errors.
+- 2-space indent, double quotes, trailing commas.
+- Keep `src/` free of Node built-ins and host packages (`discord.js`, `typeorm`, `ioredis`). Type-only imports (`import type`) are fine.
+- Every command and component handler id registered in `src/index.ts` must be claimed in `manifest.json` under `features[].commands`, and every event listener under `features[].events`.
 
 ## Tests
 
-`node:test` via tsx see `docs/testing.md`
-new stuff = new tests
-green `pnpm typecheck && pnpm test && pnpm devhost:check` and then PR is fine.
+Tests use `node:test` via `tsx` (see `docs/testing.md`). Add tests for any new behaviour. Before opening a PR, verify:
+
+```sh
+pnpm typecheck && pnpm test && pnpm bundle
+```
 
 ## What does not belong here
 
-- Platform internals: anything under the host's source tree, control-plane
-  details, deployment configuration, credentials or tokens.
-- Real bot tokens or guild ids — `.env` is gitignored; keep it that way.
-- Database entities of any kind (`docs/module-contract.md`).
+- Platform internals: host source code, control-plane details, deployment configuration, credentials, or tokens.
+- Real bot tokens, guild ids, or `.env` files (`.env` is gitignored).
+- Legacy v1 module files (`module.ts`, `commands/`, `buttons/`, `tables/`).

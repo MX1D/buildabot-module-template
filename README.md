@@ -1,130 +1,84 @@
-# BuildABot module template
+# BuildABot module template (SDK 2)
 
-Here's a starting repository to create a **BuildABot marketplace module**. It's a 3rd party add-on that can be installed by any BuildABot tenant on their bots. Just clone the repo, rename your module, keep tests green, and send the bundle in for marketplace review (`docs/submission-checklist.md`).
+Starter repository for building, testing, and packaging an **SDK 2 BuildABot marketplace bundle**.
 
-If you look at the sample module (`counter`) you get to see the full supported
-way and the minimum surface area:
+Every marketplace bundle runs inside an isolated V8 sandbox on the tenant bot, with no Node APIs, no `discord.js`, no database driver, and no direct filesystem or network access. Handlers receive plain JSON data (`InteractionData`, event payloads) and talk to Discord, declared database tables, HTTP hosts, KV storage, and other modules through asynchronous `ctx.*` host methods checked against `manifest.json`.
 
-- one **slash command** (`/counter`) and one **button handler** (`countbtn`) that serves every button through customId params;
-- every interaction id claimed in the module descriptor's `features`. The host refuses to start a module whose registered ids are unclaimed.
-- **no database tables** — third-party bundles cannot use `tables/` (see `docs/module-contract.md`), so the example keeps its state in memory and the docs explain what to do instead;
-- **local dev host** where your module is run with a real discord guild (with your own bot token) and it dispatches interactions just like in production.
+The included example module (`counter`) shows the minimum complete SDK 2 bundle:
+
+- one **slash command** (`/counter`) and one **button handler** (`countbtn`) serving `+1` / `-1` clicks through `:` customId params;
+- a **declared database table** (`Counter`) in `manifest.json`, read and updated atomically via `ctx.db`;
+- **feature coverage** (`counter.counting`) claiming every command and component handler id;
+- `pnpm bundle`, which compiles `src/index.ts` with `buildabot-bundle`, packs `dist/counter.zip`, and runs `checkUpload` from `@buildabot/sdk/upload`.
 
 ## Prerequisites
 
-- Node.js 22+ (24 works)
+- Node.js 22+ (Node 24 works)
 - pnpm 11 (`corepack enable`)
-- Check out the BuildABot platform repo into **`BuildABot` as a sibling directory** (note how the SDK dependency refers to it. See below.)
+- A sibling checkout of the BuildABot platform repo named **`BuildABot`** (until `@buildabot/sdk` is published to npm; see below):
 
-```
+```text
 your-projects-dir/
-├── BuildABot/                  ← platform checkout (only needed until the SDK is published)
-└── buildabot-module-template/  ← this repo
+├── BuildABot/                  <- platform checkout (build packages/sdk once first)
+└── buildabot-module-template/  <- this repo
 ```
 
 ## Quickstart
 
 ```sh
-pnpm install          # resolves @buildabot/sdk from ../BuildABot/packages/sdk
-pnpm typecheck        # tsc --noEmit
-pnpm test             # node --test via tsx — 14 tests
-pnpm devhost:check    # loads + validates the bundle; never connects to Discord
-
-# To try the module live in a guild you control:
-cp .env.example .env  # then fill in DISCORD_TOKEN and TEST_GUILD_ID
-pnpm dev              # registers /counter to the test guild and dispatches clicks
+pnpm install      # resolves @buildabot/sdk from ../BuildABot/packages/sdk
+pnpm typecheck    # tsc --noEmit
+pnpm test         # node --test via tsx (16 tests)
+pnpm bundle       # builds dist/manifest.json, dist/bundle.js, dist/counter.zip and runs checkUpload
 ```
 
-On Discord you need to be using `/counter` in your test guild and then click
-+1 / -1
-
-It's just a value that will reset if the dev host restarts. That's the honest 
-no tables constraint.  Not a bug.
+Upload `dist/<id>.zip` (for the example, `dist/counter.zip`) on the BuildABot Creator Dashboard when you are ready for review (`docs/submission-checklist.md`).
 
 ## Repository layout
 
-| Path | What it is | Part of the submitted bundle? |
+| Path | What it is | Included in `dist/<id>.zip`? |
 | --- | --- | --- |
-| `module.ts` | the module descriptor (`defineModule`) | **yes** |
-| `commands/` | slash & context-menu handlers | **yes** |
-| `buttons/`, `modals/`, `selects/` | component handlers | **yes** (dirs are optional) |
-| `events/` | gateway/platform event handlers | **yes** (optional; not used by the example) |
-| `utils/` | module-private helpers | **yes** (never walked for handlers) |
-| `devhost/` | local development host | no — development tooling |
-| `tests/` | node:test suites | no — development tooling |
-| `docs/` | module contract, testing, submission checklist | no |
+| `manifest.json` | Bundle contract: id, version, `sdk: 2`, features, commands, tables, permissions | **yes** (normalised by `buildabot-bundle`) |
+| `src/index.ts` | Bundle entry point calling `bundle(...)` (`defineBundle`) | **yes** (compiled into `bundle.js`) |
+| `src/counter.ts` | Pure helper functions imported by `src/index.ts` | **yes** (bundled into `bundle.js`) |
+| `scripts/` | Local packaging (`pnpm bundle`) and ZIP helper | no (development tooling) |
+| `tests/` | `node:test` suites verifying the built bundle, handlers, and upload checks | no (development tooling) |
+| `docs/` | Module contract, permissions/host methods reference, testing guide, submission checklist | no |
+| `dist/` | Build output (`manifest.json`, `bundle.js`, `<id>.zip`), gitignored | generated |
 
-loader finds handlers by walking `commands/` `buttons/` `modals/` `selects/` (recursively,
-`_` prefixed files are helper files and ignored, also `.d.ts` files).
-object's own `type` field is used to find the registry. It is not the
-directory.
-`utils/` is not walked for handlers.
+## How to test a bundle
 
-## The SDK dependency (placeholder — read this)
+There is **no local Discord dev host** in this template or in `@buildabot/sdk`. The sandbox runtime (V8 isolate child process, permission enforcement, SQL table creation, and Discord bridge) lives inside the BuildABot bot host rather than the SDK package.
+
+Instead, verify your bundle in two stages:
+
+1. **Locally (fast, no Discord needed):**
+   - `pnpm typecheck` checks your TypeScript against `@buildabot/sdk/v2` types.
+   - `pnpm test` builds `bundle.js`, loads it in a Node `vm` context with a stub `defineBundle` and `ctx`, checks feature coverage, and runs `checkUpload` on the packed zip.
+   - `pnpm bundle` produces `dist/<id>.zip` and runs the same `checkUpload` rules that the website runs at upload time.
+2. **Live on Discord:**
+   - Upload `dist/<id>.zip` to your listing in the BuildABot Creator Dashboard.
+   - After staff review and approval (where the platform also runs an isolate load probe to verify every declared handler exists), install the module on a bot you own in a throwaway Discord server to test live interactions.
+
+## The SDK dependency (placeholder)
 
 ```json
 "@buildabot/sdk": "file:../BuildABot/packages/sdk"
 ```
 
-Local development placeholder.
+`@buildabot/sdk` is not published to npm yet, so this template points at a sibling checkout of the platform repo. Before running `pnpm install` here, build the SDK once in the platform checkout (`pnpm --filter @buildabot/sdk build`).
 
-We don't publish `@buildabot/sdk` to npm yet so when you do it from the template it
-is finding it in a sibling checkout of the platform repo.
+Notes for local development with a sibling checkout:
 
-When we get to marketplace release, then the SDK is a published npm package
-and so that's what the dependency is.
-
-```json
-"@buildabot/sdk": "1.2.3"
-```
-
-Pin to exact version, not a `^`/`~` range. Your bundle executes inside the host's process. The host's contract version is used to compile. SDK version higher than host can cause load time failures. Always compile/submit with exact sdk version specified for submission in platform release notes.
-
-for local development with sibling checkout
-
-* note to self...
-
-- pnpm will *copy* the `file:` dependency on install. You must rebuild the SDK in `../BuildABot`, then run `pnpm install` again here to avoid typing against a stale copy.
-- Use a temporary dependency on `"link:../BuildABot/packages/sdk"` while you are working, so the SDK is live-synced rather than copied. Don't submit it in that form — ship the `file:` dependency.
-- `dist/` from SDK is compiled from sources (`pnpm build` in `packages/sdk`). It requires this initial compile in new platform checkout before `pnpm install` from this repo can use it.
-
-## Local dev host
-
-`pnpm dev` creates a discord.js client with your token. Adds the commands from this repo to `TEST_GUILD_ID` (Guild scope for immediate edits).
-
-Pushes interactions through like the platform router. By command name for commands and the customId grammar (`key:param:param` - see `devhost/router.ts`, mirror platform's order of resolution. Pinned by `tests/devhost-router.test.ts`) for components.
-
-It's a convenience for development, **not** a mini-BuildABot. It does **not** replicate:
-
-- **feature gating** — feature toggles and the disabled-feature replies;
-- **guards** — `permissions`, `requiredRoles` and `cooldown` are parsed by the
-  contract but ignored here;
-- **the error pipeline** — handler errors are logged, not captured into error
-  reports with reference ids;
-- **command catalog tiering and the global command cap** — only your module's
-  commands are registered, guild-scoped;
-- **module enablement / entitlements** — the dev host always loads the bundle
-  in this repo;
-- **the platform event bus and capabilities** (economy, achievements, ...), nothing with a basic discord.js client. `events/ready.ts` handles without a platform object.
-- **any persistence or config surface** — there is no database and no
-  module-config API.
-
-I would guess that if it works in dev host, but must differ from prod (esp.
-feature gating), then yeah that's fine. Prod promises reside in host, not your
-module.
+- pnpm copies `file:` dependencies on install. After rebuilding `@buildabot/sdk` in `../BuildABot`, re-run `pnpm install` here so you typecheck and bundle against the updated SDK.
+- When `@buildabot/sdk` is published to npm, switch this dependency to an exact pinned version (for example `"1.2.3"`, not `^` or `~`).
 
 ## Submitting
 
-See `docs/submission-checklist.md`.  In brief:  passes tests green.  no 
-`tables/`.  all interaction ids claimed.  zip up the bundle files 
-(`module.ts` + dirs for handlers + `utils/`) not the dev tools.  submit through 
-marketplace publisher dash board.
+See `docs/submission-checklist.md`. In brief: keep `pnpm typecheck`, `pnpm test`, and `pnpm bundle` green, declare only the permissions and tables your bundle actually uses, and upload `dist/<id>.zip` through the Creator Dashboard.
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Copy this template, rename it, ship your module, sell it if you like; the
-licence only asks you to keep the copyright notice in copies of the template itself.
+MIT. See [LICENSE](LICENSE). Copy this template, rename it, ship your module, and sell it if you like; the licence only asks you to keep the copyright notice in copies of the template itself.
 
-MIT covers the template scaffolding in this repository. The `@buildabot/sdk` package you depend on
-is distributed with the platform and carries its own terms, and nothing here licenses the BuildABot
-platform or the marketplace itself.
+MIT covers the template scaffolding in this repository. The `@buildabot/sdk` package you depend on is distributed with the platform and carries its own terms, and nothing here licenses the BuildABot platform or the marketplace itself.

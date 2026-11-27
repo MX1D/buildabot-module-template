@@ -1,65 +1,36 @@
-# Testing your module
+# Testing your SDK 2 bundle
 
-Uses the standard Node test runner (with `tsx`) to run TypeScript directly (just like the test suites in the platform).
-
-The template:
+This template uses the built-in Node test runner (`node:test`) via `tsx` so tests execute TypeScript directly with zero extra test frameworks.
 
 ```sh
-pnpm test          # tsx --test tests/*.test.ts
-pnpm typecheck     # tsc --noEmit — run this too; tests don't catch type drift
+pnpm typecheck    # tsc --noEmit across src/, scripts/, and tests/
+pnpm test         # tsx --test tests/*.test.ts
+pnpm bundle       # builds dist/manifest.json, dist/bundle.js, dist/<id>.zip and runs checkUpload
 ```
 
-## The three suites
+## The two test suites
 
 | File | Asserts |
 | --- | --- |
-| `tests/module.test.ts` | the descriptor is valid, every registered interaction id is claimed by a feature (`assertFeatureCoverage` passes), an unclaimed id fails the assertion, ids are unique, `data.name === id` |
-| `tests/counter.test.ts` | the handlers do what the example promises: reply content, button customIds, param parsing/clamping, in-memory accumulation, per-guild isolation, and a slash→click round-trip through the customId grammar |
-| `tests/devhost-router.test.ts` | the dev host's router mirror resolves customIds exactly like the platform router (whole id → dash → colon; unknown → null) |
+| `tests/bundle.test.ts` | `manifest.json` shape and fields, `buildabot-bundle` output (`manifest.json` + `bundle.js`), self-contained `bundle.js` (no Node or host imports), handler registration via `defineBundle`, `assertFeatureCoverage` over real registered handler ids, ZIP round-trip, `checkUpload` pass + permission summary/hash, and `checkUpload` rejection of port-only permissions and disallowed files |
+| `tests/counter.test.ts` | `/counter` and `countbtn` handler behaviour run against the compiled `bundle.js` in a Node `vm` context: starting count, button JSON, `ctx.db` inserts/increments, guild isolation, DM fallback, param clamping/fallback, persisted reads, and a slash-to-button colon customId round-trip |
 
-## Patterns
+## Testing pattern for SDK 2 bundles
 
-Do not mock the library. Stub your interactions. The handlers are only
-doing `reply`/`update` on your interaction. So you can just have a basic
-object cast as discord.js type:
+Follow the same pattern the SDK uses to test `example-v2`:
 
-```ts
-const chatInput = (guildId: string) => {
-  const calls: Payload[] = [];
-  const interaction = {
-    guildId,
-    async reply(payload: Payload) { calls.push(payload); },
-  };
-  return { interaction: interaction as unknown as ChatInputCommandInteraction, calls };
-};
-```
+1. Build `bundle.js` into a temporary directory (`packAndCheck({ outDir })`).
+2. Evaluate `bundle.js` in `vm.runInNewContext(code, { defineBundle })` to capture the real registered `BundleDefinition`.
+3. Invoke handlers with plain `InteractionData` objects and an in-memory stub `BundleContext` (`ctx.db`, `ctx.reply`, `ctx.update`, etc.).
 
-No discord. No tokens. No network. Suites just run in CI in a matter of seconds.
+Because handlers only receive plain data and call async methods on `ctx`, there is no `discord.js` to mock, no token, and no network needed. Tests run in CI in a couple of seconds.
 
-Reset your shared state for every test.  In the example, `countStore` is
-global for the module; the tests all begin with `countStore.clear()`.  Whatever your
-module state, do the same.
+Keep the `assertFeatureCoverage` test in `tests/bundle.test.ts` up to date whenever you add or rename a command or component handler: the platform host runs the exact same check when loading your bundle and refuses to load unclaimed handlers.
 
-Keep the coverage test first class.  The test that's worth most in the
-repo is the one that uses your real handler ids in the test to `assertFeatureCoverage`.  If
-you add a handler file and miss claiming the id you'll know before you ever
-get to the review stage.  Make sure that `interactionIds` gets updated in `tests/module.test.ts` any
-time you add or rename a handler.
+## Live testing on Discord
 
-Test the customId grammar you're using.
+`@buildabot/sdk` does not ship a local sandbox runtime or Discord dev host. Once `pnpm typecheck`, `pnpm test`, and `pnpm bundle` are green:
 
-If your buttons have params pin the round trip: construct the customId, split it as the router (`key:params...`), provide the params to the handler. (See `slash reply and button click round-trip` test)
-
-## Verifying without Discord
-
-```sh
-pnpm devhost:check
-```
-
-load bundle the same way as production (walk handler dirs, `module`
-stamping, `assertFeatureCoverage` running) and then quit without connecting. use for
-CI, quick smoke tests after renames.
-
-## Verifying with a real guild
-
-(see the README) `pnpm dev` will walk you through a full discord round-trip - registering commands, gateway dispatch, customId handling, component updates. Do it in your own guild (not a customer's or the platform's production guilds, please) and be aware that there is no feature gating or permission checks on the dev host, so behavior that is gated or permission-checked you will need to reason about, rather than testing locally.
+1. Upload `dist/<id>.zip` to your listing in the BuildABot Creator Dashboard.
+2. Wait for staff review and approval (which also runs the platform's isolate load probe on `bundle.js`).
+3. Install the approved release on a bot you own in a throwaway Discord server to verify end-to-end interactions on Discord. Never test unverified changes in a production or customer server.

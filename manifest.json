@@ -1,0 +1,31 @@
+{
+  "id": "counter",
+  "version": "1.0.0",
+  "sdk": 2,
+  "features": [
+    {
+      "key": "counter.counting",
+      "label": "Guild counter",
+      "default": true,
+      "commands": ["counter", "countbtn"]
+    }
+  ],
+  "commands": [
+    {
+      "name": "counter",
+      "description": "Show this server's counter and offer +1 / -1 buttons"
+    }
+  ],
+  "tables": {
+    "Counter": {
+      "columns": {
+        "guildId": { "type": "string", "length": 32 },
+        "count": { "type": "int", "default": 0 }
+      },
+      "primary": ["guildId"]
+    }
+  },
+  "permissions": {
+    "discord": ["reply"]
+  }
+}

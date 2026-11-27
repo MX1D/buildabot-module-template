@@ -8,7 +8,7 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      # ── PLACEHOLDER: SDK source provisioning ────────────────────────────────
+      # -- PLACEHOLDER: SDK source provisioning ------------------------------
       # @buildabot/sdk is not published to npm yet, so the dependency in
       # package.json is a local placeholder pointing at
       # ../BuildABot/packages/sdk (see README "The SDK dependency").
@@ -22,7 +22,7 @@ jobs:
       #
       # If the platform repo is private, the workflow also needs access to it
       # (same org, or a token with read access). Without these variables the
-      # job fails at the checkout below by design — it cannot install without
+      # job fails at the checkout below by design: it cannot install without
       # an SDK.
       #
       # WHEN THE SDK IS PUBLISHED: delete the three steps between the PLACEHOLDER
@@ -38,7 +38,7 @@ jobs:
         with:
           path: template
 
-      - name: Check out the BuildABot platform (placeholder — see README)
+      - name: Check out the BuildABot platform (placeholder, see README)
         uses: actions/checkout@v4
         with:
           repository: ${{ vars.BUILDABOT_SDK_REPO || 'YOUR-ORG/BuildABot-PLACEHOLDER' }}
@@ -50,7 +50,7 @@ jobs:
           pnpm install --ignore-workspace
           pnpm build
         working-directory: BuildABot/packages/sdk
-      # ── end placeholder ─────────────────────────────────────────────────────
+      # -- end placeholder ---------------------------------------------------
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -71,6 +71,6 @@ jobs:
         run: pnpm test
         working-directory: template
 
-      - name: Dev host bundle check (no Discord connection)
-        run: pnpm devhost:check
+      - name: Build and check bundle
+        run: pnpm bundle
         working-directory: template

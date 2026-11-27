@@ -1,170 +1,191 @@
-# The module contract
+# The SDK 2 module contract
 
-What a buildabot marketplace module can or can't do. Normative source is `@buildabot/sdk` package (`defineModule` `assertFeatureCoverage` and `SlashModule` `ContextModule` `ButtonModule` `ModalModule` `SelectModule` `EventModule` handler interfaces). This is a restatement of the review passing rules you are going to bump into in order.
+This document describes what an SDK 2 BuildABot marketplace bundle may and may not do. The authoritative types live in `@buildabot/sdk/v2` and the upload checks in `@buildabot/sdk/upload`.
 
-## Bundle layout
+## Bundle format
 
-```
-your-module/
-├── module.ts          ← REQUIRED: the descriptor (defineModule)
-├── commands/          ← slash & context-menu handlers (one default export per file)
-├── buttons/           ← button handlers
-├── modals/            ← modal-submit handlers
-├── selects/           ← select-menu handlers
-├── events/            ← event handlers ({ type: "event", id, execute })
-└── utils/             ← private helpers (never walked for handlers)
+An SDK 2 bundle compiles down to two files at the top level of a ZIP archive:
+
+```text
+counter.zip
+├── manifest.json   (required: bundle contract, sdk: 2)
+└── bundle.js       (required: single self-contained IIFE script calling defineBundle)
 ```
 
-- Directories other than `module.ts` are optional; include only what you use.
-- Walk directories **recursively** to handler directories. Skip helpers files (start with `_`) Skip `.d.ts` files. Use `utils/` for shared code.
-- **Never ship `tables/`** — see below.
-- **Never ship secrets**: no `env.json`, no `modules.json`, no Discord tokens, no db creds, no API keys (in code/comments) Bundles checked, failures dismissed.
-- Bundle size limits: 50 MB compressed and uncompressed, at most 2000 entries,
-  no symlinks, no encrypted entries.
+In your repository you author TypeScript in `src/` and `manifest.json` at the root, then run `pnpm bundle`:
 
-## The descriptor (`module.ts`)
-
-```ts
-import { defineModule } from "@buildabot/sdk";
-
-export default defineModule({
-  id: "counter",
-  features: [
-    { key: "counter.counting", label: "Guild counter", default: true, commands: ["counter", "countbtn"] },
-  ],
-});
+```text
+your-bundle/
+├── manifest.json
+└── src/
+    └── index.ts    (calls bundle(...) from "@buildabot/sdk/v2")
 ```
 
-The `defineModule` rule set (will be thrown on violation):
+`buildabot-bundle` bundles `src/index.ts` and everything it imports into `dist/bundle.js`, normalises and validates `manifest.json`, checks handler consistency, and rejects any import of a Node built-in, `discord.js`, `@discordjs/*`, `typeorm`, or `ioredis` (`import type` is allowed).
 
-Rules it imposes:
+## Manifest fields (`manifest.json`)
 
-- `id` has to be a non-empty string. It should match the name of the directory that contains your bundle. The host uses that directory to identify the attribution of the handler stamp.
-- All the `key` features must be `"<moduleId>.<name>"` exactly 1 dot and keys must be unique in descriptor.
-- Every feature needs a non-empty string `label` and a boolean `default`.
-- QQLCQ`provides` / QQLCQ`consumes` - Declare capability wiring (eg, `provides: ["economy"]`). Optional QQLCQ`events` - Declare platform events to listen for. Module. Optional
+Unknown keys anywhere in `manifest.json` are refused.
 
-### Claiming interactions — the rule reviewers check first
+| Field | Required | Rules and limits |
+| --- | --- | --- |
+| `id` | yes | Lowercase letters, digits, and dashes, 2 to 32 characters, starting with a letter. Reserved ids (such as `platform`) are refused. Note: on upload, the platform keys a third-party bundle by its marketplace listing id for identity isolation. |
+| `version` | yes | Semver `major.minor.patch`. |
+| `sdk` | yes | Must be `2`. |
+| `features` | required if you register handlers | Up to 64 feature descriptors (`{ key, label, default, commands?, events? }`). Each `key` must start with `"<id>."`. Every command name and component handler id must appear in a feature's `commands`, and every event listener in `features[].events`. The host refuses to load a bundle with unclaimed handlers. |
+| `commands` | no | Up to 100 slash or context-menu command definitions as Discord API JSON (unique names, guild-only: `integration_types` and `contexts` may only be `[0]`, `dm_permission` only `false`). Each needs a matching `command` handler. |
+| `events` | no | Up to 64 event names: a Discord/platform event (for example `messageCreate`) or another bundle's event (`<bundle-id>.<event>`). Each needs a matching `event` handler. |
+| `tables` | no | Up to 32 declared tables. Names match `/^[A-Za-z][A-Za-z0-9_]{0,63}$/`, cannot contain `__`, cannot collide case-insensitively, cannot use reserved names (`SandboxKv`, `SandboxSecrets`), and `<id>__<name>` (with `-` replaced by `_`) must be at most 64 characters. |
+| `permissions` | no | `{ discord?, http?, secrets? }`. See the Permissions section below. |
+| `exports` | no | Map of function names to `{ params, result }` JSON Schemas (both required; write `{}` for any JSON value). Uses a strict JSON Schema subset (`type`, `properties`, `required`, `additionalProperties`, `items`, `enum`, `minimum`, `maximum`, `minLength`, `maxLength`, `maxItems`, `description`). Each needs a matching `export` handler. |
+| `imports` | no | Map of `<module-id>` to up to 64 exported function names this bundle calls via `ctx.modules.call`. A bundle cannot import itself. |
+| `guards` | no | Per-command bot-side checks applied before your handler runs: `permissions` (up to 16 Discord permission flag names) and `cooldown` (integer ms, `0` to `86400000`). Keys must match `commands[].name`. |
+| `componentGuards` | no | Per-component cooldowns (`{ button?, select?, modal? }`, up to 32 entries per kind, `cooldown` `0` to `86400000` ms). Keys must match your registered component handler ids. |
+| `schedules` | no | Up to 4 recurring host schedules (`{ everyMs }`, integer `60000` to `86400000` ms). Runs the matching `schedule` handler with no guild; overlapping ticks are skipped. |
+| `timers` | no | Up to 8 unique one-shot `timer` handler names that `ctx.timers.set` may invoke. |
 
-`features[].commands` needs to enumerate **ALL** the ids of interactions your module is 
-registering (these are the slash/context-menu command names **as well 
-as** the button/modal/select handler ids) (the registry keys, not the 
-plain customIds). This is executed by the host at boot:
+### Port-only manifest keys (refused on upload)
 
-```ts
-assertFeatureCoverage(descriptor, registeredInteractionIds);
-```
+The following keys exist in the SDK types for BuildABot's own in-repo ports and are **refused for uploaded third-party bundles** by both `checkUpload` and the host:
 
-and **won't even run** if there is no claimed id for any of the registered
-ids.
+- `permissions.ai` (host-run OpenAI chat completions and `job` handlers)
+- `permissions.render` (host-run graphics template renders)
+- `achievements` (grantable platform achievements)
+- `placeholders` (automation placeholder resolvers)
 
-your descriptor makes up the dispatch index, and if there's any unclaimed id
-then it'd run without any feature gate.  the platform falls over (closed) if
-that happens... so should your tests (`tests/module.test.ts`).
+## Storage and state
 
-`features: []` (gating claims, does no gating) descriptor is a mistake.
+SDK 2 bundles have three supported storage mechanisms, all accessed through `ctx`:
 
-`features` absent altogether (in the descriptor) means don't gate at all.
-(for operator-only modules -- any third-party submissions need to declare features.)
+1. **Declared tables (`manifest.json` `tables` + `ctx.db`)**: The example `counter` bundle uses this (`Counter` table). Each table declares 1 to 64 columns, a `primary` key of 1 to 8 non-`text`/non-`json` columns, and up to 16 optional `indexes`. Supported column types are `string` (VARCHAR 1..255, default 191), `text`, `int`, `bigint`, `double`, `float`, `decimal` (DECIMAL(10,2)), `boolean`, `json`, and `datetime`. Tables are created automatically with prefix `<bundle>__<Table>` in the tenant database and are never altered or dropped automatically.
+2. **Private key-value store (`ctx.kv`)**: Per-bundle JSON storage for caches, cursors, or lightweight state (up to 1,000 keys per bundle, 16 KB per JSON value).
+3. **Encrypted per-guild secrets (`permissions.secrets` + `ctx.secrets`)**: Encrypted API keys or tokens scoped by bundle, guild, and declared secret name.
 
-(`features[].events`, optional) defines that an event has a name, which
-is associated with the feature. It controls access to the
-event handlers just as `commands` controls access to interactions.
+Do not rely on module-level in-memory variables for state that must survive a bot restart or isolate recycle.
 
-## Handler files
+## Handlers and customId grammar
 
-All handler files export default a primitive object that implements one of the contract interfaces.
+Call `bundle({...})` (which calls the isolate global `defineBundle`) once at the top level of `src/index.ts`. Supported handler groups for third-party bundles:
 
-```ts
-import { SlashCommandBuilder } from "discord.js";
-import type { SlashModule } from "@buildabot/sdk";
+- `command`: slash and context-menu commands, keyed by `commands[].name`.
+- `button`, `modal`, `select`: component handlers, keyed by handler id (must match `/^[A-Za-z][A-Za-z0-9_]{0,47}$/`, no `-` or `:`).
+- `autocomplete`: slash command option autocomplete, keyed by command name.
+- `event`: listeners for names in `manifest.json` `events`.
+- `export`: functions declared in `manifest.json` `exports` (receives `{ args, caller, origin, guildId }`).
+- `schedule`: recurring handlers declared in `manifest.json` `schedules`.
+- `timer`: one-shot handlers declared in `manifest.json` `timers`.
 
-export default {
-  type: "slash",
-  id: "counter",          // dispatch key; must equal data.name for slash/context
-  module: "counter",      // REQUIRED by the type, but OVERWRITTEN by the host
-  cooldown: 0,            // milliseconds, per user
-  permissions: [],        // Discord permission strings the invoker must hold
-  requiredRoles: [],      // [{ role: "<id or name>", explicit?: boolean }]
-  data: new SlashCommandBuilder()...,
-  execute: async interaction => { ... },
-} satisfies SlashModule;
-```
+Every `custom_id` you send in a component or modal must belong to your bundle: either `<handlerId>` or `<handlerId>:<param1>:<param2>...`. Everything after the first `:` arrives in `event.params`. Reserved platform prefixes (`auto:`, `errreport:`, and the custom-button prefix) are refused.
 
-- Your directory name gets `module` stamped in when you load it, never a value coming from your bundle. So keep it == module id anyway.
-- `slash`/`context` `data.name` **MUST EQUAL** `id`. Or the loader will choke. No `data` exists for component handlers.
-- Component handlers receive `(interaction, params)`; see the customId grammar
-  below.
-- You need to make sure id's are unique per registry (cannot use the same id for two buttons, but could use same id for a button and select since they go into different registries).
+## What a bundle may and may not do
 
-### The customId grammar
+A bundle **may**:
 
-Let's define customId.component. It returns some handler:
+- Answer the interaction that triggered it with plain Discord API JSON (`content`, `embeds`, action rows of buttons or selects, modals, autocomplete choices).
+- Read and write its own declared tables (`ctx.db`), private KV entries (`ctx.kv`), and declared per-guild secrets (`ctx.secrets`).
+- Call Discord, HTTP hosts, other modules' exports, and timers allowed by `manifest.json`.
+- Emit custom events (`ctx.events.emit`) and write to the host logger (`ctx.log`).
 
-It goes into frozen order.
+A bundle **may not**:
 
-A component's customId is frozenly mapped to some handler.
+- Import Node built-ins (`fs`, `net`, `http`, `child_process`, etc.) or host libraries (`discord.js`, `typeorm`, `ioredis`), or use dynamic `require()` / `import()`.
+- Touch another bundle's tables, KV keys, secrets, or settings.
+- Send components with a `custom_id` it does not own, or use Components V2 flags.
+- Call `ctx.http.fetch` against private/local network addresses, non-HTTPS URLs, or unlisted hosts.
+- Answer an interaction other than the one that started the invocation, or call host methods after an invocation ends.
+- Exceed runtime sandbox limits: **32 MB** V8 heap, **250 ms** CPU time per invocation, **30 s** wall time per invocation, **50** host calls per invocation (**16** in-flight), **256 KB** max payload per crossing, **2 s** load CPU time. Repeated limit hits disable the bundle.
 
-1. **whole id** matches a registered key → no params;
-2. part before first **`-`** matches -> rest is passed as **one opaque param**;
-3. the part before the first **`:``** matches → every further `:`-separated
-   segment is passed as its own param.
+## Permissions reference
 
-Note that a whole-id match will always take precedence, so it's not possible to shadow exact id with a prefix key.
-Commands use exact command name as dispatch (no customId, no params).
-Unknown ids are silently discarded (no error on a miss of dispatch).
+Every permission below is taken from `@buildabot/sdk/v2` (`DISCORD_PERMISSIONS`, `BundlePermissions`) and shown to reviewers and server owners.
 
-Use only **one** grammar per handler id. Don't use `-` in colon grammar ids.
+### `permissions.discord`
 
-For `countbtn:1`, colon grammar will be used (params `["1"]`), but if there's a dash in the prefix (ex: `my-btn:1`) then dash grammar will be used first and will give you your handler `["btn:1"]` as one string.
-The example here of this template use only colon grammar.
+- `reply`: Answer the interaction that started the invocation (`ctx.reply`, `defer`, `editReply`, `followUp`, `update`, `respond`, `showModal`).
+- `sendMessage`: Send a message to a text channel in the invocation's guild (`ctx.discord.sendMessage`).
+- `fetchChannel`: Read basic metadata for a channel in the invocation's guild (`ctx.discord.fetchChannel`).
+- `fetchMessage`: Read a message from a channel in the invocation's guild (`ctx.discord.fetchMessage`).
+- `fetchMember`: Read a member's roles, nickname, and permissions in the invocation's guild (`ctx.discord.fetchMember`).
+- `manageRoles`: Add or remove roles on a member in the invocation's guild (`ctx.discord.addRole`, `ctx.discord.removeRole`).
+- `sendDirect`: Send at most one DM per root invocation to the non-bot member the handled message, interaction, or event is about (`ctx.discord.sendDirect`).
+- `sendTyping`: Show the typing indicator at most once per root invocation in the channel of the handled message or interaction (`ctx.discord.sendTyping`).
 
-## Events
+### Other permission blocks
 
-`events/<name>.ts` default-exports `{ type: "event", id, once?, execute }`
-discord.js's gateway events (`"ready"`, `"messageCreate"`, ...) are typed checked inline.
-Platform events (`"levelUp"`, `"memberJoin"`, ... closed list from SDK's `PLATFORM_EVENT_NAMES`) are evented with typed payload. specify them in the descriptor's `events` array.
+- `permissions.http`: Up to 32 lowercase public hostnames (no scheme, port, or path, e.g. `api.example.com`) that `ctx.http.fetch` may request over HTTPS.
+- `permissions.secrets`: Up to 32 secret names (identifier format) that `ctx.secrets.get` and `ctx.secrets.set` may access per guild.
+- `permissions.ai`: In-repo ports only (refused for uploaded bundles); enables `ctx.ai.complete` and `job` handlers.
+- `permissions.render`: In-repo ports only (refused for uploaded bundles); enables `ctx.render.catalog` and `ctx.render.start`.
 
-NB - platform events/features exist only in real host.  local dev host
-just attaches gateway events raw.  There is no way to emit platform-bus
-events (see README)
+## Host methods reference
 
-Every fact/number/unit/date/name/quotation should be kept.
+Every method listed in `HOST_METHODS` in `@buildabot/sdk/v2` (`ctx.call(method, args)` or the typed `ctx.*` helpers):
 
-## What a module may NOT do
+### Interaction (`ctx.*` / `ctx.interaction.*`, needs `permissions.discord: ["reply"]`)
 
-### No database tables
+- `interaction.reply` (`ctx.reply`): Reply to the interaction that started the invocation.
+- `interaction.defer` (`ctx.defer`): Defer the interaction reply (optionally ephemeral) to buy time beyond Discord's 3-second window.
+- `interaction.editReply` (`ctx.editReply`): Edit the initial or deferred reply of the interaction.
+- `interaction.followUp` (`ctx.followUp`): Send a follow-up message on the interaction.
+- `interaction.update` (`ctx.update`): Edit the message that a button or select interaction is attached to.
+- `interaction.respond` (`ctx.respond`): Return up to 25 choices for an autocomplete interaction.
+- `interaction.showModal` (`ctx.showModal`): Open a modal dialog in response to an interaction.
 
-Bundles from third parties **may not contain a `tables/` directory**. The host
-will reject bundles that try to include it at install time. Third party
-schemas don't have a versioned migration contract so having an unversioned
-entity will cause your tenant db to be corrupt as soon as your module is
-updated.
+### Discord (`ctx.discord.*`, scoped to the invocation's guild)
 
-What this means in practice:
+- `discord.sendMessage`: Send a message (or reply to a message) in a guild channel (needs `sendMessage`).
+- `discord.fetchChannel`: Fetch channel metadata in the invocation's guild (needs `fetchChannel`).
+- `discord.fetchMessage`: Fetch a message from a channel in the invocation's guild (needs `fetchMessage`).
+- `discord.fetchMember`: Fetch a member's roles, nickname, and permissions in the invocation's guild (needs `fetchMember`).
+- `discord.addRole`: Add a role to a guild member (needs `manageRoles`).
+- `discord.removeRole`: Remove a role from a guild member (needs `manageRoles`).
+- `discord.sendDirect`: Send a DM (at most one per root invocation, never to a bot) to the member the invocation handles (needs `sendDirect`).
+- `discord.sendTyping`: Trigger the typing indicator in the handled channel, at most once per root invocation (needs `sendTyping`).
 
-- Yes, because that state is stored in memory (like the counter in this template) and it gets wiped out when the bot restarts. That's what we currently consider the way to do module state.
-- For persistent state, stick it in an **external service** that *you* control, and hit it via HTTPS in your handlers.
-- You don't have a KV/config store for your modules individually. Check the next section :) So there isn't a module specific KV/config store for 3rd party modules yet.
+### Database (`ctx.db.*`, declared manifest tables only)
 
-No, this is an intentional platform limitation.  We will be removing it via a
-versioned migration contract.  Don't attempt to sneak entities in through
-dynamic imports; it is reviewed and the platform rejects the install time on
-content basis rather than name basis.
+- `db.find`: Query up to 500 rows with structured `where`, `select`, `orderBy`, `limit`, and `offset`.
+- `db.insert`: Insert 1 to 100 rows with optional `onConflict: "ignore" | "update"`.
+- `db.update`: Update non-primary-key columns matching `where` (or `all: true`).
+- `db.delete`: Delete rows matching `where` (or `all: true`).
+- `db.increment`: Atomically add a positive or negative delta to a numeric non-key column, optionally guarded by `floor`.
+- `db.transaction`: Run 1 to 20 insert/update/delete/increment operations atomically, rolling back if an `expect` count is not met.
 
-### No configuration surface (yet) — how to request config
+### HTTP, secrets, KV, settings, UI, modules, events, timers, logging
 
-For third party modules, there is zero self-service configuration. 
-Basically no way to register settings pages or per-guild options or 
-environment variables.  The module config is platform curated.
+- `http.fetch`: Make an HTTPS request to a public host listed in `permissions.http` (no redirects followed; size and timeout caps enforced).
+- `secrets.get`: Read an encrypted per-guild secret listed in `permissions.secrets` (or `null` if unset).
+- `secrets.set`: Store or remove (`value: null`) an encrypted per-guild secret listed in `permissions.secrets`.
+- `ui.embed`: Build a shared preset embed or an owner-editable catalog embed registered under this bundle's module id.
+- `ui.message`: Experimental (present in SDK types, not implemented on the host yet).
+- `modules.call`: Call a schema-validated function exported by another enabled module listed in manifest `imports`.
+- `modules.isEnabled`: Check whether another module is currently enabled on the bot.
+- `events.emit`: Emit a custom event delivered as `<your-id>.<name>` to enabled bundles listening for it.
+- `kv.get`: Read a JSON value from this bundle's private key-value store (or `null` if absent).
+- `kv.set`: Write a JSON value (max 16 KB, max 1,000 keys per bundle) to this bundle's private key-value store.
+- `kv.delete`: Delete a key from this bundle's private key-value store.
+- `settings.get`: Read the read-only bot-level module settings saved by the bot owner on the website (`{}` when none).
+- `timers.set`: Schedule a one-shot `timer` handler listed in manifest `timers` (in-memory on the bot process; does not survive restarts).
+- `timers.cancel`: Cancel a pending one-shot timer by key in the current guild.
+- `log.info`: Write an info-level entry to the host log.
+- `log.warn`: Write a warning-level entry to the host log.
+- `log.error`: Write an error-level entry to the host log.
 
-If you have settings that you want on a per-guild basis (e.g. a channel to post in, a role to mention, ...), **ask for it in your submission**. Provide the description for each setting (key, label, type, default) in your submission notes. If it makes sense to add it to the shared config UX the marketplace team will add the setting descriptor on the platform side and your module will be able to read it after approval. Don't bother with some workaround storage (message pinned json, smuggle in channel topic, ...) as we will block them on review.
+### Port-only host methods (refused for uploaded bundles)
 
-### Other hard rules
+- `render.catalog`: In-repo ports only (`permissions.render`); list graphics templates.
+- `render.start`: In-repo ports only (`permissions.render`); start a host-run graphics render.
+- `ai.complete`: In-repo ports only (`permissions.ai`); start a host-run OpenAI chat completion job.
 
-- Don't spawn processes. Don't write to filesystem outside your bundle dir. Don't `require`/`import` host internals (`apps/*`, CP clients, db connections). Your module is sandboxed-by-convention inside the tenant-bot's process. Anything you import needs to be specified on your `package.json` or come from the SDK.
-- No tokens, no credentials, not even "example" ones. Secrets get flagged on review. No tokens, no credentials (of any kind).
-- No global command spam: commands take up a slot in the host's command catalog. (Hard global limit.) Send your module's commands, not one command per sub-feature. (Subcommands, buttons etc. are preferred.) (Hence the example having one command and one button handler.)
-- Handlers must answer interactions within Discord's 3-second window: reply or
-  defer early, then edit.
-- Gate the outbound API calls. Have a handler which is banging on some 3rd party API? It brings the whole reputation of the bot down with it. Rate-limit, etc.
+## Upload limits
+
+Enforced by `checkUpload` (`UPLOAD_LIMITS` and `UPLOAD_FILES` in `@buildabot/sdk/upload`):
+
+- **Allowed files (flat at the zip root; no folders, no nested paths, no duplicates):**
+  - `manifest.json`: max **256 KB** (262,144 bytes)
+  - `bundle.js`: max **2 MB** (2,097,152 bytes)
+  - `schema.json` (optional; or standalone for a schema-only archive): max **256 KB** (262,144 bytes)
+  - `README.md` (optional): max **256 KB** (262,144 bytes)
+  - At most one icon (`icon.png`, `icon.jpg`, `icon.jpeg`, or `icon.webp`, optional): max **512 KB** (524,288 bytes)
+- **Maximum total ZIP size:** **5 MB** (5,242,880 bytes).
+- Note: `pnpm bundle` packs `manifest.json` and `bundle.js` only, matching the two files the sandbox runtime loads on the bot.
