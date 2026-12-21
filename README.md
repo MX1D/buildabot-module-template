@@ -15,18 +15,13 @@ The included example module (`counter`) shows the minimum complete SDK 2 bundle:
 
 - Node.js 22+ (Node 24 works)
 - pnpm 11 (`corepack enable`)
-- A sibling checkout of the BuildABot platform repo named **`BuildABot`** (until `@buildabot/sdk` is published to npm; see below):
 
-```text
-your-projects-dir/
-├── BuildABot/                  <- platform checkout (build packages/sdk once first)
-└── buildabot-module-template/  <- this repo
-```
+That is all: `@buildabot/sdk` installs from npm like any other dependency.
 
 ## Quickstart
 
 ```sh
-pnpm install      # resolves @buildabot/sdk from ../BuildABot/packages/sdk
+pnpm install      # installs @buildabot/sdk and the build tools from npm
 pnpm typecheck    # tsc --noEmit
 pnpm test         # node --test via tsx (16 tests)
 pnpm bundle       # builds dist/manifest.json, dist/bundle.js, dist/counter.zip and runs checkUpload
@@ -60,18 +55,15 @@ Instead, verify your bundle in two stages:
    - Upload `dist/<id>.zip` to your listing in the BuildABot Creator Dashboard.
    - After staff review and approval (where the platform also runs an isolate load probe to verify every declared handler exists), install the module on a bot you own in a throwaway Discord server to test live interactions.
 
-## The SDK dependency (placeholder)
+## The SDK dependency
 
 ```json
-"@buildabot/sdk": "file:../BuildABot/packages/sdk"
+"@buildabot/sdk": "^1.0.0"
 ```
 
-`@buildabot/sdk` is not published to npm yet, so this template points at a sibling checkout of the platform repo. Before running `pnpm install` here, build the SDK once in the platform checkout (`pnpm --filter @buildabot/sdk build`).
+[`@buildabot/sdk`](https://www.npmjs.com/package/@buildabot/sdk) is a development dependency only: `pnpm bundle` compiles your code into a self-contained `bundle.js`, so nothing from `node_modules` is uploaded. It provides the SDK 2 types (`@buildabot/sdk/v2`), the `buildabot-bundle` command, and `checkUpload` (`@buildabot/sdk/upload`), the same checks the website runs when you upload.
 
-Notes for local development with a sibling checkout:
-
-- pnpm copies `file:` dependencies on install. After rebuilding `@buildabot/sdk` in `../BuildABot`, re-run `pnpm install` here so you typecheck and bundle against the updated SDK.
-- When `@buildabot/sdk` is published to npm, switch this dependency to an exact pinned version (for example `"1.2.3"`, not `^` or `~`).
+`pnpm-lock.yaml` records the exact SDK version you built with. To move to a newer SDK, run `pnpm update @buildabot/sdk`, then `pnpm typecheck && pnpm test && pnpm bundle` before you upload.
 
 ## Submitting
 

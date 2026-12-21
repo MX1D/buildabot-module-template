@@ -21,6 +21,12 @@ Tests use `node:test` via `tsx` (see `docs/testing.md`). Add tests for any new b
 pnpm typecheck && pnpm test && pnpm bundle
 ```
 
+CI runs the same three commands after `pnpm install --frozen-lockfile`, so commit `pnpm-lock.yaml` whenever a dependency changes.
+
+## The SDK
+
+`@buildabot/sdk` comes from npm. A change the template needs in the SDK itself (types, `buildabot-bundle`, `checkUpload`) is not made here: report it in an issue, and the template moves to the new SDK version once it is published.
+
 ## What does not belong here
 
 - Platform internals: host source code, control-plane details, deployment configuration, credentials, or tokens.

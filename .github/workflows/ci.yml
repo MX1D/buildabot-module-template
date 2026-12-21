@@ -8,69 +8,29 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      # -- PLACEHOLDER: SDK source provisioning ------------------------------
-      # @buildabot/sdk is not published to npm yet, so the dependency in
-      # package.json is a local placeholder pointing at
-      # ../BuildABot/packages/sdk (see README "The SDK dependency").
-      #
-      # Until the SDK ships on npm, CI needs the platform repository checked
-      # out as a SIBLING of this repo, with the SDK package built once (its
-      # dist/ is not committed). Configure:
-      #
-      #   vars.BUILDABOT_SDK_REPO  e.g. "your-org/BuildABot"   (required)
-      #   vars.BUILDABOT_SDK_REF   e.g. "main"                 (optional)
-      #
-      # If the platform repo is private, the workflow also needs access to it
-      # (same org, or a token with read access). Without these variables the
-      # job fails at the checkout below by design: it cannot install without
-      # an SDK.
-      #
-      # WHEN THE SDK IS PUBLISHED: delete the three steps between the PLACEHOLDER
-      # markers, check this repo out at the workspace root instead of `template/`,
-      # and switch the dependency in package.json to the pinned registry version.
+      - name: Check out
+        uses: actions/checkout@v4
+
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
         with:
           version: 11.3.0
-
-      - name: Check out this template (nested, so ../BuildABot resolves)
-        uses: actions/checkout@v4
-        with:
-          path: template
-
-      - name: Check out the BuildABot platform (placeholder, see README)
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ vars.BUILDABOT_SDK_REPO || 'YOUR-ORG/BuildABot-PLACEHOLDER' }}
-          ref: ${{ vars.BUILDABOT_SDK_REF || 'main' }}
-          path: BuildABot
-
-      - name: Build the SDK package (dist/ is not committed)
-        run: |
-          pnpm install --ignore-workspace
-          pnpm build
-        working-directory: BuildABot/packages/sdk
-      # -- end placeholder ---------------------------------------------------
 
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: template/pnpm-lock.yaml
 
+      # @buildabot/sdk comes from npm; pnpm-lock.yaml pins the exact version.
       - name: Install
-        run: pnpm install --no-frozen-lockfile
-        working-directory: template
+        run: pnpm install --frozen-lockfile
 
       - name: Typecheck
         run: pnpm typecheck
-        working-directory: template
 
       - name: Test
         run: pnpm test
-        working-directory: template
 
       - name: Build and check bundle
         run: pnpm bundle
-        working-directory: template
