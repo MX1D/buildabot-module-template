@@ -13,7 +13,7 @@ import type {
   InsertRequest,
   InteractionData,
   MessagePayload,
-} from "@buildabot/sdk/v2";
+} from "@buildbots/sdk/v2";
 import { packAndCheck } from "../scripts/bundle.js";
 
 /**

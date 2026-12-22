@@ -6,9 +6,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
-import { assertFeatureCoverage, type ModuleDescriptor } from "@buildabot/sdk";
-import { checkUpload, UPLOAD_FILES } from "@buildabot/sdk/upload";
-import type { BundleDefinition, BundleManifest } from "@buildabot/sdk/v2";
+import { assertFeatureCoverage, type ModuleDescriptor } from "@buildbots/sdk";
+import { checkUpload, UPLOAD_FILES } from "@buildbots/sdk/upload";
+import type { BundleDefinition, BundleManifest } from "@buildbots/sdk/v2";
 import { packAndCheck } from "../scripts/bundle.js";
 import { createZip, readZip } from "../scripts/zip.js";
 

@@ -1,6 +1,6 @@
 # pnpm 11 keeps its settings here, not in package.json.
 # esbuild's postinstall is allow-listed for tsx and buildabot-bundle.
-# SDK 2 bundles never use discord.js or typeorm (legacy v1 peer deps of @buildabot/sdk).
+# SDK 2 bundles never use discord.js or typeorm (legacy v1 peer deps of @buildbots/sdk).
 autoInstallPeers: false
 allowBuilds:
   esbuild: true

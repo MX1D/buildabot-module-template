@@ -4,7 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { checkUpload, UPLOAD_FILES, type UploadCheckResult } from "@buildabot/sdk/upload";
+import { checkUpload, UPLOAD_FILES, type UploadCheckResult } from "@buildbots/sdk/upload";
 import { createZip, readZip } from "./zip.js";
 
 const execFileAsync = promisify(execFile);

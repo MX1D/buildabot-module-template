@@ -9,19 +9,19 @@ The included example module (`counter`) shows the minimum complete SDK 2 bundle:
 - one **slash command** (`/counter`) and one **button handler** (`countbtn`) serving `+1` / `-1` clicks through `:` customId params;
 - a **declared database table** (`Counter`) in `manifest.json`, read and updated atomically via `ctx.db`;
 - **feature coverage** (`counter.counting`) claiming every command and component handler id;
-- `pnpm bundle`, which compiles `src/index.ts` with `buildabot-bundle`, packs `dist/counter.zip`, and runs `checkUpload` from `@buildabot/sdk/upload`.
+- `pnpm bundle`, which compiles `src/index.ts` with `buildabot-bundle`, packs `dist/counter.zip`, and runs `checkUpload` from `@buildbots/sdk/upload`.
 
 ## Prerequisites
 
 - Node.js 22+ (Node 24 works)
 - pnpm 11 (`corepack enable`)
 
-That is all: `@buildabot/sdk` installs from npm like any other dependency.
+That is all: `@buildbots/sdk` installs from npm like any other dependency.
 
 ## Quickstart
 
 ```sh
-pnpm install      # installs @buildabot/sdk and the build tools from npm
+pnpm install      # installs @buildbots/sdk and the build tools from npm
 pnpm typecheck    # tsc --noEmit
 pnpm test         # node --test via tsx (16 tests)
 pnpm bundle       # builds dist/manifest.json, dist/bundle.js, dist/counter.zip and runs checkUpload
@@ -43,12 +43,12 @@ Upload `dist/<id>.zip` (for the example, `dist/counter.zip`) on the BuildABot Cr
 
 ## How to test a bundle
 
-There is **no local Discord dev host** in this template or in `@buildabot/sdk`. The sandbox runtime (V8 isolate child process, permission enforcement, SQL table creation, and Discord bridge) lives inside the BuildABot bot host rather than the SDK package.
+There is **no local Discord dev host** in this template or in `@buildbots/sdk`. The sandbox runtime (V8 isolate child process, permission enforcement, SQL table creation, and Discord bridge) lives inside the BuildABot bot host rather than the SDK package.
 
 Instead, verify your bundle in two stages:
 
 1. **Locally (fast, no Discord needed):**
-   - `pnpm typecheck` checks your TypeScript against `@buildabot/sdk/v2` types.
+   - `pnpm typecheck` checks your TypeScript against `@buildbots/sdk/v2` types.
    - `pnpm test` builds `bundle.js`, loads it in a Node `vm` context with a stub `defineBundle` and `ctx`, checks feature coverage, and runs `checkUpload` on the packed zip.
    - `pnpm bundle` produces `dist/<id>.zip` and runs the same `checkUpload` rules that the website runs at upload time.
 2. **Live on Discord:**
@@ -58,12 +58,12 @@ Instead, verify your bundle in two stages:
 ## The SDK dependency
 
 ```json
-"@buildabot/sdk": "^1.0.0"
+"@buildbots/sdk": "^1.0.0"
 ```
 
-[`@buildabot/sdk`](https://www.npmjs.com/package/@buildabot/sdk) is a development dependency only: `pnpm bundle` compiles your code into a self-contained `bundle.js`, so nothing from `node_modules` is uploaded. It provides the SDK 2 types (`@buildabot/sdk/v2`), the `buildabot-bundle` command, and `checkUpload` (`@buildabot/sdk/upload`), the same checks the website runs when you upload.
+[`@buildbots/sdk`](https://www.npmjs.com/package/@buildbots/sdk) is a development dependency only: `pnpm bundle` compiles your code into a self-contained `bundle.js`, so nothing from `node_modules` is uploaded. It provides the SDK 2 types (`@buildbots/sdk/v2`), the `buildabot-bundle` command, and `checkUpload` (`@buildbots/sdk/upload`), the same checks the website runs when you upload.
 
-`pnpm-lock.yaml` records the exact SDK version you built with. To move to a newer SDK, run `pnpm update @buildabot/sdk`, then `pnpm typecheck && pnpm test && pnpm bundle` before you upload.
+`pnpm-lock.yaml` records the exact SDK version you built with. To move to a newer SDK, run `pnpm update @buildbots/sdk`, then `pnpm typecheck && pnpm test && pnpm bundle` before you upload.
 
 ## Submitting
 
@@ -73,4 +73,4 @@ See `docs/submission-checklist.md`. In brief: keep `pnpm typecheck`, `pnpm test`
 
 MIT. See [LICENSE](LICENSE). Copy this template, rename it, ship your module, and sell it if you like; the licence only asks you to keep the copyright notice in copies of the template itself.
 
-MIT covers the template scaffolding in this repository. The `@buildabot/sdk` package you depend on is distributed with the platform and carries its own terms, and nothing here licenses the BuildABot platform or the marketplace itself.
+MIT covers the template scaffolding in this repository. The `@buildbots/sdk` package you depend on is distributed with the platform and carries its own terms, and nothing here licenses the BuildABot platform or the marketplace itself.

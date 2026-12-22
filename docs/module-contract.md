@@ -1,6 +1,6 @@
 # The SDK 2 module contract
 
-This document describes what an SDK 2 BuildABot marketplace bundle may and may not do. The authoritative types live in `@buildabot/sdk/v2` and the upload checks in `@buildabot/sdk/upload`.
+This document describes what an SDK 2 BuildABot marketplace bundle may and may not do. The authoritative types live in `@buildbots/sdk/v2` and the upload checks in `@buildbots/sdk/upload`.
 
 ## Bundle format
 
@@ -18,7 +18,7 @@ In your repository you author TypeScript in `src/` and `manifest.json` at the ro
 your-bundle/
 ├── manifest.json
 └── src/
-    └── index.ts    (calls bundle(...) from "@buildabot/sdk/v2")
+    └── index.ts    (calls bundle(...) from "@buildbots/sdk/v2")
 ```
 
 `buildabot-bundle` bundles `src/index.ts` and everything it imports into `dist/bundle.js`, normalises and validates `manifest.json`, checks handler consistency, and rejects any import of a Node built-in, `discord.js`, `@discordjs/*`, `typeorm`, or `ioredis` (`import type` is allowed).
@@ -97,7 +97,7 @@ A bundle **may not**:
 
 ## Permissions reference
 
-Every permission below is taken from `@buildabot/sdk/v2` (`DISCORD_PERMISSIONS`, `BundlePermissions`) and shown to reviewers and server owners.
+Every permission below is taken from `@buildbots/sdk/v2` (`DISCORD_PERMISSIONS`, `BundlePermissions`) and shown to reviewers and server owners.
 
 ### `permissions.discord`
 
@@ -119,7 +119,7 @@ Every permission below is taken from `@buildabot/sdk/v2` (`DISCORD_PERMISSIONS`,
 
 ## Host methods reference
 
-Every method listed in `HOST_METHODS` in `@buildabot/sdk/v2` (`ctx.call(method, args)` or the typed `ctx.*` helpers):
+Every method listed in `HOST_METHODS` in `@buildbots/sdk/v2` (`ctx.call(method, args)` or the typed `ctx.*` helpers):
 
 ### Interaction (`ctx.*` / `ctx.interaction.*`, needs `permissions.discord: ["reply"]`)
 
@@ -179,7 +179,7 @@ Every method listed in `HOST_METHODS` in `@buildabot/sdk/v2` (`ctx.call(method, 
 
 ## Upload limits
 
-Enforced by `checkUpload` (`UPLOAD_LIMITS` and `UPLOAD_FILES` in `@buildabot/sdk/upload`):
+Enforced by `checkUpload` (`UPLOAD_LIMITS` and `UPLOAD_FILES` in `@buildbots/sdk/upload`):
 
 - **Allowed files (flat at the zip root; no folders, no nested paths, no duplicates):**
   - `manifest.json`: max **256 KB** (262,144 bytes)

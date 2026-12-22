@@ -1,5 +1,5 @@
-import { bundle } from "@buildabot/sdk/v2";
-import type { BundleContext, InteractionData } from "@buildabot/sdk/v2";
+import { bundle } from "@buildbots/sdk/v2";
+import type { BundleContext, InteractionData } from "@buildbots/sdk/v2";
 import {
   countKey,
   counterButtons,

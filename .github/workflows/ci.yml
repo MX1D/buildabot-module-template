@@ -22,7 +22,7 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      # @buildabot/sdk comes from npm; pnpm-lock.yaml pins the exact version.
+      # @buildbots/sdk comes from npm; pnpm-lock.yaml pins the exact version.
       - name: Install
         run: pnpm install --frozen-lockfile
 

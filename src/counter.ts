@@ -1,9 +1,9 @@
-import type { Component, InteractionData } from "@buildabot/sdk/v2";
+import type { Component, InteractionData } from "@buildbots/sdk/v2";
 
 /**
  * Pure helpers for the counter SDK 2 bundle.
  *
- * Notice that this file imports only types from `@buildabot/sdk/v2` and uses
+ * Notice that this file imports only types from `@buildbots/sdk/v2` and uses
  * plain Discord API JSON for components. Inside the sandbox isolate there is
  * no Node API and no discord.js.
  */

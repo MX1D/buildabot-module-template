@@ -29,7 +29,7 @@ Keep the `assertFeatureCoverage` test in `tests/bundle.test.ts` up to date whene
 
 ## Live testing on Discord
 
-`@buildabot/sdk` does not ship a local sandbox runtime or Discord dev host. Once `pnpm typecheck`, `pnpm test`, and `pnpm bundle` are green:
+`@buildbots/sdk` does not ship a local sandbox runtime or Discord dev host. Once `pnpm typecheck`, `pnpm test`, and `pnpm bundle` are green:
 
 1. Upload `dist/<id>.zip` to your listing in the BuildABot Creator Dashboard.
 2. Wait for staff review and approval (which also runs the platform's isolate load probe on `bundle.js`).
