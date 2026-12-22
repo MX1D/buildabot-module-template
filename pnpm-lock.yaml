@@ -8,9 +8,9 @@ importers:
 
   .:
     devDependencies:
-      '@buildabot/sdk':
-        specifier: file:../BuildABot/packages/sdk
-        version: file:../BuildABot/packages/sdk
+      '@buildbots/sdk':
+        specifier: ^1.0.0
+        version: 1.0.0(esbuild@0.28.2)
       '@types/node':
         specifier: ^22.0.0
         version: 22.20.5
@@ -26,12 +26,19 @@ importers:
 
 packages:
 
-  '@buildabot/sdk@file:../BuildABot/packages/sdk':
-    resolution: {directory: ../BuildABot/packages/sdk, type: directory}
+  '@buildbots/sdk@1.0.0':
+    resolution: {integrity: sha512-bgehLpH4ZVGb1y8ynXLumvaQRbKj7hMyFBNoMmHU9iAB5EvVSmfhBCOxOrTLHf1wST6tPCvcRHTNarY9WAe7Ew==}
+    engines: {node: '>=22'}
     hasBin: true
     peerDependencies:
       discord.js: ^14.16.1
+      esbuild: '>=0.25.0'
       typeorm: ^0.3.20
+    peerDependenciesMeta:
+      discord.js:
+        optional: true
+      typeorm:
+        optional: true
 
   '@esbuild/aix-ppc64@0.28.2':
     resolution: {integrity: sha512-XExcO+dvLKvVtNTibSTBej1NCAbaGhWn9Ww1ZPx80qsahhPFe/8jgWP0IchNe0F3HwkU7n8ejhH8bjonqht8mQ==}
@@ -220,8 +227,9 @@ packages:
 
 snapshots:
 
-  '@buildabot/sdk@file:../BuildABot/packages/sdk':
+  '@buildbots/sdk@1.0.0(esbuild@0.28.2)':
     dependencies:
+      esbuild: 0.28.2
       zod: 3.25.76
 
   '@esbuild/aix-ppc64@0.28.2':

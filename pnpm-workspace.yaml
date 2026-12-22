@@ -4,3 +4,5 @@
 autoInstallPeers: false
 allowBuilds:
   esbuild: true
+minimumReleaseAgeExclude:
+  - '@buildbots/sdk@1.0.0'
